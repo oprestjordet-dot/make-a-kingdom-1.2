@@ -1,0 +1,245 @@
+
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kingdom of Charge</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#17251c;color:white;font-family:Arial}
+#game{height:100vh;display:flex;flex-direction:column}
+header{background:#263d2b;padding:10px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+h2{font-size:18px;margin:0;color:#ffe18a}
+#stats{font-size:13px}
+#view{flex:1;min-height:200px;position:relative}
+canvas{width:100%;height:100%;display:block}
+#panel{background:#1e3025;padding:10px;max-height:43vh;overflow:auto}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+button,select,input{background:#38583d;color:white;border:1px solid #8aaa70;border-radius:8px;padding:9px;font-size:14px}
+button:active{background:#708e4e}
+.section{display:none}
+.section.active{display:block}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+p{font-size:13px;line-height:1.5}
+input{width:100%;margin:5px 0}
+small{color:#c9d9c6}
+</style>
+</head>
+<body>
+<div id="game">
+<header>
+ <h2>👑 KINGDOM OF CHARGE</h2>
+ <div id="stats">❤️ 100 | 🪙 0 | 🪵 0 | 🪨 0</div>
+ <select id="language">
+  <option value="no">🇳🇴 Norsk</option>
+  <option value="en">🇬🇧 English</option>
+ </select>
+</header>
+<div id="view"><canvas id="world"></canvas></div>
+<div id="panel">
+ <div class="tabs">
+  <button data-tab="play">🌍 Spill</button>
+  <button data-tab="jobs">💰 Jobber</button>
+  <button data-tab="realm">👑 Rike</button>
+  <button data-tab="craft">🔨 Crafting</button>
+ </div>
+ <div id="play" class="section active">
+  <p id="message">Velkommen til Kingdom of Charge! Utforsk verden.</p>
+  <div class="grid">
+   <button id="forward">⬆️ Framover</button>
+   <button id="back">⬇️ Bakover</button>
+   <button id="left">⬅️ Venstre</button>
+   <button id="right">➡️ Høyre</button>
+   <button id="mine">⛏️ Samle blokk</button>
+   <button id="place">🧱 Bygg blokk</button>
+  </div>
+  <p><small>Dra fingeren over spillbildet for å snu kameraet.</small></p>
+ </div>
+ <div id="jobs" class="section">
+  <p><b>Velg en jobb.</b> Arbeid for å tjene gullmynter!</p>
+  <div class="grid">
+   <button data-job="miner">⛏️ Gruvearbeider</button>
+   <button data-job="fisher">🎣 Fisker</button>
+   <button data-job="farmer">🌾 Bonde</button>
+   <button data-job="soldier">⚔️ Soldat</button>
+   <button data-job="leader">📜 Leder</button>
+  </div>
+  <p id="jobinfo">Ingen jobb valgt.</p>
+  <button id="work">Arbeid og tjen gull</button>
+ </div>
+ <div id="realm" class="section">
+  <p><b>Opprett ditt eget rike!</b> Det koster 100 gullmynter.</p>
+  <input id="realmname" maxlength="24" placeholder="Navnet på riket ditt">
+  <button id="create">👑 Opprett rike – 100 gull</button>
+  <p id="realmstatus">Du har ikke et rike ennå.</p>
+  <div id="roles" hidden>
+   <p><b>Roller i riket</b></p>
+   <select id="role">
+    <option>Konge</option><option>Soldat</option>
+    <option>Bonde</option><option>Fisker</option>
+    <option>Gruvearbeider</option>
+   </select>
+   <input id="member" placeholder="Spillernavn">
+   <button id="appoint">Gi rolle</button>
+   <p id="roleinfo"></p>
+  </div>
+ </div>
+ <div id="craft" class="section">
+  <p><b>Crafting</b> – lag utstyr av ressursene dine.</p>
+  <div class="grid">
+   <button id="woodblock">🪵 Treblokk (2 tre)</button>
+   <button id="stoneblock">🪨 Steinblokk (2 stein)</button>
+   <button id="sword">⚔️ Sverd (2 tre + 3 stein)</button>
+  </div>
+  <p id="inventory">Utstyr: Ingenting</p>
+ </div>
+ <p><small>Første prototype: lokal spiller. Online-server med maks 30 spillere kommer i en senere versjon.</small></p>
+</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $=id=>document.getElementById(id);
+let lang='no',gold=0,wood=0,stone=0,job='',realm='',equipment='Ingenting';
+let roleList=[];
+const translations={
+ no:{welcome:'Velkommen til Kingdom of Charge! Utforsk verden.',
+ work:'Arbeid og tjen gull',nojob:'Ingen jobb valgt.',
+ jobs:{miner:'Gruvearbeider',fisher:'Fisker',farmer:'Bonde',soldier:'Soldat',leader:'Leder'},
+ worked:'Du har arbeidet og tjent 10 gull!',poor:'Du trenger 100 gullmynter.',
+ created:'Riket ditt er opprettet! Du er kongen!',
+ needname:'Skriv inn et navn på riket.',block:'Du samlet en blokk!',empty:'Du fant ingen blokk her.'},
+ en:{welcome:'Welcome to Kingdom of Charge! Explore the world.',
+ work:'Work and earn gold',nojob:'No job selected.',
+ jobs:{miner:'Miner',fisher:'Fisher',farmer:'Farmer',soldier:'Soldier',leader:'Leader'},
+ worked:'You worked and earned 10 gold!',poor:'You need 100 gold coins.',
+ created:'Your kingdom is created! You are the king!',
+ needname:'Enter a kingdom name.',block:'You collected a block!',empty:'No block here.'}
+};
+function say(t){$('message').textContent=t}
+function stats(){$('stats').textContent=`❤️ 100 | 🪙 ${gold} | 🪵 ${wood} | 🪨 ${stone}`}
+$('language').onchange=e=>{lang=e.target.value; say(translations[lang].welcome);$('work').textContent=translations[lang].work};
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{
+ document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+ $(b.dataset.tab).classList.add('active');
+});
+document.querySelectorAll('[data-job]').forEach(b=>b.onclick=()=>{
+ job=b.dataset.job;
+ $('jobinfo').textContent=(lang==='no'?'Jobben din er nå: ':'Your job is now: ')+translations[lang].jobs[job];
+});
+$('work').onclick=()=>{
+ if(!job){$('jobinfo').textContent=translations[lang].nojob;return}
+ gold+=10;
+ if(job==='miner')stone+=1;
+ if(job==='farmer')wood+=1;
+ if(job==='fisher')wood+=1;
+ stats();$('jobinfo').textContent=translations[lang].worked;
+};
+$('create').onclick=()=>{
+ const name=$('realmname').value.trim();
+ if(!name){$('realmstatus').textContent=translations[lang].needname;return}
+ if(realm){$('realmstatus').textContent='Du har allerede et rike.';return}
+ if(gold<100){$('realmstatus').textContent=translations[lang].poor;return}
+ gold-=100;realm=name;
+ $('realmstatus').textContent=translations[lang].created+' '+realm;
+ $('roles').hidden=false;stats();
+};
+$('appoint').onclick=()=>{
+ const n=$('member').value.trim();
+ if(!n)return;
+ roleList.push(n+' – '+$('role').value);
+ $('roleinfo').textContent=roleList.join(' | ');
+};
+$('woodblock').onclick=()=>{if(wood>=2){wood-=2;equipment='Treblokk';stats();$('inventory').textContent='Utstyr: '+equipment}else say('Du trenger mer tre.')};
+$('stoneblock').onclick=()=>{if(stone>=2){stone-=2;equipment='Steinblokk';stats();$('inventory').textContent='Utstyr: '+equipment}else say('Du trenger mer stein.')};
+$('sword').onclick=()=>{if(wood>=2&&stone>=3){wood-=2;stone-=3;equipment='Sverd';stats();$('inventory').textContent='Utstyr: '+equipment}else say('Du trenger 2 tre og 3 stein.')};
+
+// 3D VERDEN
+const canvas=$('world'),scene=new THREE.Scene();
+scene.background=new THREE.Color(0x8bc9ed);
+scene.fog=new THREE.Fog(0x8bc9ed,30,85);
+const camera=new THREE.PerspectiveCamera(70,1,.1,150);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+scene.add(new THREE.HemisphereLight(0xffffff,0x63734b,2));
+const sun=new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(10,20,8);scene.add(sun);
+const materials={
+ grass:new THREE.MeshStandardMaterial({color:0x5d9e42}),
+ dirt:new THREE.MeshStandardMaterial({color:0x805331}),
+ tree:new THREE.MeshStandardMaterial({color:0x27733a}),
+ trunk:new THREE.MeshStandardMaterial({color:0x75452b}),
+ rock:new THREE.MeshStandardMaterial({color:0x858b91})
+};
+const geo=new THREE.BoxGeometry(1,1,1),blocks=[];
+function block(x,y,z,type='grass'){
+ const m=new THREE.Mesh(geo,materials[type]);m.position.set(x,y,z);m.userData.type=type;scene.add(m);blocks.push(m);return m;
+}
+for(let x=-15;x<=15;x++)for(let z=-15;z<=15;z++)block(x,-.5,z);
+function tree(x,z){
+ for(let y=0;y<3;y++)block(x,y+.5,z,'trunk');
+ for(let y=2;y<5;y++)for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)
+ if(Math.abs(a)+Math.abs(b)<3)block(x+a,y+.5,z+b,'tree');
+}
+for(let i=0;i<45;i++){
+ let x=Math.floor(Math.random()*27)-13,z=Math.floor(Math.random()*27)-13;
+ if(Math.abs(x)>3||Math.abs(z)>3)tree(x,z);
+}
+for(let i=0;i<22;i++){
+ let x=Math.floor(Math.random()*25)-12,z=Math.floor(Math.random()*25)-12;
+ block(x,.5,z,'rock');
+}
+const player=new THREE.Group();
+const body=new THREE.Mesh(new THREE.BoxGeometry(.65,.85,.4),new THREE.MeshStandardMaterial({color:0x2455aa}));
+body.position.y=1.1;player.add(body);
+const head=new THREE.Mesh(new THREE.BoxGeometry(.45,.45,.45),new THREE.MeshStandardMaterial({color:0xe6bb91}));
+head.position.y=1.8;player.add(head);
+const legs=new THREE.Mesh(new THREE.BoxGeometry(.48,.65,.35),new THREE.MeshStandardMaterial({color:0x33354c}));
+legs.position.y=.38;player.add(legs);
+scene.add(player);
+let yaw=0,px=0,pz=0,keys={};
+function move(x,z){px=Math.max(-14,Math.min(14,px+x));pz=Math.max(-14,Math.min(14,pz+z));}
+$('forward').onclick=()=>move(-Math.sin(yaw),-Math.cos(yaw));
+$('back').onclick=()=>move(Math.sin(yaw),Math.cos(yaw));
+$('left').onclick=()=>move(-Math.cos(yaw),Math.sin(yaw));
+$('right').onclick=()=>move(Math.cos(yaw),-Math.sin(yaw));
+let drag=false,last=0;
+canvas.addEventListener('pointerdown',e=>{drag=true;last=e.clientX});
+addEventListener('pointerup',()=>drag=false);
+addEventListener('pointermove',e=>{if(drag){yaw-=(e.clientX-last)*.008;last=e.clientX}});
+function nearby(){
+ const v=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+ const p=new THREE.Vector3(px,0,pz).add(v.multiplyScalar(2));
+ return blocks.find(b=>b.position.distanceTo(p)<1.15&&b.position.y>=0);
+}
+$('mine').onclick=()=>{
+ const b=nearby();if(!b){say(translations[lang].empty);return}
+ if(b.userData.type==='trunk'||b.userData.type==='tree')wood++;
+ else if(b.userData.type==='rock')stone++;
+ else wood++;
+ scene.remove(b);blocks.splice(blocks.indexOf(b),1);
+ stats();say(translations[lang].block);
+};
+$('place').onclick=()=>{
+ if(!wood&&!stone){say('Du trenger tre eller stein.');return}
+ const x=Math.round(px+Math.sin(yaw)*2),z=Math.round(pz+Math.cos(yaw)*2);
+ if(wood){wood--;block(x,.5,z,'dirt')}else{stone--;block(x,.5,z,'rock')}
+ stats();
+};
+function resize(){
+ const w=canvas.clientWidth,h=canvas.clientHeight;
+ renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+new ResizeObserver(resize).observe(canvas);resize();
+function animate(){
+ requestAnimationFrame(animate);
+ player.position.set(px,0,pz);player.rotation.y=yaw;
+ const target=new THREE.Vector3(px-Math.sin(yaw)*6,3.5,pz-Math.cos(yaw)*6);
+ camera.position.lerp(target,.12);camera.lookAt(px,1.2,pz);
+ renderer.render(scene,camera);
+}
+animate();stats();say(translations[lang].welcome);
+</script>
+</body>
+</html>
